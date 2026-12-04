@@ -1,21 +1,31 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase"; 
 import ProductCard from "./ProductCard";
 import Reveal from "./Reveal";
 import Link from "next/link";
 
-export default function NewArrivals() {
+function tabsFor(items: any[] | undefined) {
+  if (!items) return ["All"];
+  return ["All", ...Array.from(new Set(items.map((p) => p.category)))];
+}
+
+export default function NewArrivals({ initialProducts }: { initialProducts?: any[] }) {
   const [activeTab, setActiveTab] = useState("All");
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<any[]>(initialProducts ?? []);
+  const [loading, setLoading] = useState(!initialProducts);
   
   // To hold our dynamic list of categories
-  const [availableTabs, setAvailableTabs] = useState<string[]>(["All"]);
+  const [availableTabs, setAvailableTabs] = useState<string[]>(tabsFor(initialProducts));
+
+  // The pieces from the server are used until someone picks a tab
+  const pickedTab = useRef(false);
 
   // FETCH DATA
   useEffect(() => {
+    if (activeTab === "All" && initialProducts && !pickedTab.current) return;
+
     async function fetchProducts() {
       setLoading(true);
 
@@ -75,7 +85,10 @@ export default function NewArrivals() {
             {availableTabs.map((tab) => (
               <button
                 key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => {
+                  pickedTab.current = true;
+                  setActiveTab(tab);
+                }}
                 className={`text-xs font-bold uppercase tracking-[0.2em] transition-all whitespace-nowrap py-4 ${
                   activeTab === tab 
                     ? "text-black border-b-2 border-black" 

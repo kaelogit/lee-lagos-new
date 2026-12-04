@@ -9,8 +9,54 @@ async function authHeader() {
   return { Authorization: `Bearer ${token}` };
 }
 
-export async function uploadProductImage(file: File) {
+const MAX_SIDE = 1600;
+const SMALL_ENOUGH = 350 * 1024;
+
+// Makes big phone photos smaller before they go up, so the shop loads fast.
+// If anything goes wrong, the original photo is used as it is.
+async function shrinkPhoto(file: File) {
+  try {
+    if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+
+    const picture = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height));
+
+    if (scale === 1 && file.size <= SMALL_ENOUGH) {
+      picture.close();
+      return file;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(picture.width * scale);
+    canvas.height = Math.round(picture.height * scale);
+    const context = canvas.getContext("2d");
+    if (!context) {
+      picture.close();
+      return file;
+    }
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    picture.close();
+
+    // Photos with see-through parts (like cut-out pieces) stay see-through.
+    const keepsClearParts = file.type === "image/png" || file.type === "image/webp";
+    const wantedType = keepsClearParts ? "image/webp" : "image/jpeg";
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, wantedType, 0.85)
+    );
+
+    if (!blob || blob.type !== wantedType || blob.size >= file.size) return file;
+
+    const extension = keepsClearParts ? "webp" : "jpg";
+    const name = file.name.replace(/\.[^/.]+$/, "") + "." + extension;
+    return new File([blob], name, { type: wantedType });
+  } catch {
+    return file;
+  }
+}
+
+export async function uploadProductImage(original: File) {
   const headers = await authHeader();
+  const file = await shrinkPhoto(original);
   const body = new FormData();
   body.append("file", file);
 

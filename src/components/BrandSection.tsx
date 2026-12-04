@@ -149,7 +149,7 @@ export default function BrandSection() {
         {/* 1. HEADER */}
         <motion.div
           className="relative z-10 pointer-events-none mb-16 text-center lg:text-left"
-          initial={{ opacity: 0, y: 16 }}
+          initial={false}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.45, ease: "easeOut" }}

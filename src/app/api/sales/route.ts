@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
 import path from "path";
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "../../../lib/require-admin";
 import { deleteSale, listSales, saveSale, SalesSetupError } from "../../../lib/sales";
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
 
   try {
     const id = await saveSale(body);
+    revalidatePath("/");
     return NextResponse.json({ id });
   } catch (error) {
     return fail(error);
@@ -66,6 +68,7 @@ export async function PATCH(request: Request) {
 
   try {
     const id = await saveSale(body);
+    revalidatePath("/");
     return NextResponse.json({ id });
   } catch (error) {
     return fail(error);
@@ -81,6 +84,7 @@ export async function DELETE(request: Request) {
 
   try {
     await deleteSale(id);
+    revalidatePath("/");
     return NextResponse.json({ deleted: true });
   } catch (error) {
     return fail(error);

@@ -14,7 +14,7 @@ export default function Hero() {
            ========================================= */}
         <motion.div
           className="lg:col-span-7 relative group overflow-hidden rounded-sm h-[400px] lg:h-full"
-          initial={{ opacity: 0, y: 16 }}
+          initial={false}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.45, ease: "easeOut" }}
@@ -58,7 +58,7 @@ export default function Hero() {
           {/* TOP CARD: EYEGLASSES */}
           <motion.div
             className="relative group overflow-hidden rounded-sm h-full"
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.45, ease: "easeOut", delay: 0.08 }}
@@ -88,7 +88,7 @@ export default function Hero() {
           {/* BOTTOM CARD: PERFUMES */}
           <motion.div
             className="relative group overflow-hidden rounded-sm h-full"
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.45, ease: "easeOut", delay: 0.16 }}

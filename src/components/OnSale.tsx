@@ -8,12 +8,14 @@ import Reveal from "./Reveal";
 import { motion } from "framer-motion";
 import { discountPercent } from "../lib/utils"; 
 
-export default function OnSale() {
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function OnSale({ initialProducts }: { initialProducts?: any[] }) {
+  const [products, setProducts] = useState<any[]>(initialProducts ?? []);
+  const [loading, setLoading] = useState(!initialProducts);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (initialProducts) return;
+
     async function fetchSaleItems() {
       setLoading(true);
       const { data, error } = await supabase
@@ -87,10 +89,7 @@ export default function OnSale() {
                 <motion.div
                   key={product.id}
                   className="shrink-0 snap-center"
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.4, ease: "easeOut", delay: Math.min(index, 6) * 0.05 }}
+                  initial={false}
                 >
                 <Link 
                   href={`/product/${product.id}`} 
@@ -104,6 +103,8 @@ export default function OnSale() {
                   <img
                     src={product.images?.[0] || "/placeholder.jpg"}
                     alt={product.name}
+                    loading={index < 2 ? "eager" : "lazy"}
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
                   />
 

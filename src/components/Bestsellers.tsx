@@ -7,12 +7,14 @@ import { supabase } from "../lib/supabase";
 import ProductCard from "./ProductCard";
 import Reveal from "./Reveal";
 
-export default function Bestsellers() {
-  const [products, setProducts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function Bestsellers({ initialProducts }: { initialProducts?: any[] }) {
+  const [products, setProducts] = useState<any[]>(initialProducts ?? []);
+  const [loading, setLoading] = useState(!initialProducts);
 
-  // FETCH DATA
+  // FETCH DATA (only if the server did not give us the pieces)
   useEffect(() => {
+    if (initialProducts) return;
+
     async function fetchBestsellers() {
       setLoading(true);
 

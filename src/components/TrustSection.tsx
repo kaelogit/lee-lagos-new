@@ -31,7 +31,7 @@ export default function TrustSection() {
             <motion.div
               key={index}
               className="px-4 py-8 group hover:-translate-y-1 transition-transform duration-300"
-              initial={{ opacity: 0, y: 16 }}
+              initial={false}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.4, ease: "easeOut", delay: index * 0.08 }}

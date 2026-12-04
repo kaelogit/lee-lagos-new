@@ -153,7 +153,7 @@ export default function Navbar() {
     <>
     <motion.nav
       className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm"
-      initial={{ opacity: 0, y: -8 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: "easeOut" }}
     >

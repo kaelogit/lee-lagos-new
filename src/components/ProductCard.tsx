@@ -78,10 +78,7 @@ export default function ProductCard({ product, index = 0 }: ProductProps) {
   return (
     <motion.div
       className="group relative flex flex-col gap-3"
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: 0.4, ease: "easeOut", delay: Math.min(index, 8) * 0.05 }}
+      initial={false}
     >
       
       {/* =========================================

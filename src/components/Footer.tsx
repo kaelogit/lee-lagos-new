@@ -15,7 +15,7 @@ export default function Footer() {
         <div className="mb-12 md:mb-24">
           <motion.h2
             className="font-heading text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-[0.9] font-black uppercase tracking-tighter text-white"
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.45, ease: "easeOut" }}

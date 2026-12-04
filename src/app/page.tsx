@@ -12,11 +12,13 @@ import OnSale from "@/components/OnSale";
 import SaleBanner from "@/components/SaleBanner";
 import HomeSaleSections from "@/components/HomeSaleSections";
 import { getLiveSales } from "@/lib/sales";
+import { getHomeProducts } from "@/lib/home-products";
 
-export const dynamic = "force-dynamic";
+// The home page is built once and refreshed at most every minute, so it opens fast.
+export const revalidate = 60;
 
 export default async function Home() {
-  const sales = await getLiveSales();
+  const [sales, homeProducts] = await Promise.all([getLiveSales(), getHomeProducts()]);
   const slides = sales.flatMap((sale) =>
     (sale.banners || []).map((src) => ({
       src,
@@ -31,11 +33,11 @@ export default async function Home() {
       <SaleBanner slides={slides} />
       <HeroSlider />
       <HomeSaleSections sales={sales} />
-      <NewArrivals />
+      <NewArrivals initialProducts={homeProducts.newArrivals} />
       <BrandSection />
-      <OnSale />
+      <OnSale initialProducts={homeProducts.onSale} />
       <Hero />
-      <Bestsellers />
+      <Bestsellers initialProducts={homeProducts.bestsellers} />
       <SundayDrop />
       <GiftFinder />
       <TrustSection />
