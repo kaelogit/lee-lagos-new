@@ -50,26 +50,36 @@ export default function Navbar() {
     sweepDeadPasses();
 
     const fetchSubcategories = async () => {
-      const { data, error } = await supabase.from("products").select("category, subcategory");
+      const { data, error } = await supabase
+        .from("products")
+        .select("category, subcategory")
+        .limit(2000);
 
       if (data && !error) {
-        const categoryMap: Record<string, Set<string>> = {};
+        const categoryMap: Record<string, Map<string, string>> = {};
         data.forEach((item) => {
-          if (item.category && item.subcategory) {
-            if (!categoryMap[item.category]) categoryMap[item.category] = new Set();
-            categoryMap[item.category].add(item.subcategory.trim());
+          const cat = item.category?.trim().toLowerCase();
+          const sub = item.subcategory?.trim();
+          if (cat && sub) {
+            if (!categoryMap[cat]) categoryMap[cat] = new Map();
+            const subKey = sub.toLowerCase();
+            if (!categoryMap[cat].has(subKey)) {
+              categoryMap[cat].set(subKey, sub);
+            }
           }
         });
 
         const updatedMenu = BASE_CATEGORIES.map((menu) => {
-          const subs = categoryMap[menu.label];
+          const subs = categoryMap[menu.label.toLowerCase()];
           if (subs && subs.size > 0 && !menu.isSpecial) {
             return {
               ...menu,
-              children: Array.from(subs).sort().map((sub) => ({
-                label: sub,
-                href: `${menu.href}?filter=${encodeURIComponent(sub)}`, 
-              })),
+              children: Array.from(subs.values())
+                .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+                .map((sub) => ({
+                  label: sub,
+                  href: `${menu.href}?filter=${encodeURIComponent(sub)}`,
+                })),
             };
           }
           return menu;
@@ -79,6 +89,16 @@ export default function Navbar() {
     };
     fetchSubcategories();
   }, []);
+
+  // Lock page scroll while the phone menu is open so swiping scrolls the menu itself
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isMobileMenuOpen]);
 
   // Auto-focus search
   useEffect(() => {
@@ -130,6 +150,7 @@ export default function Navbar() {
   };
 
   return (
+    <>
     <motion.nav
       className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-sm"
       initial={{ opacity: 0, y: -8 }}
@@ -248,7 +269,7 @@ export default function Navbar() {
 
                     {item.children && (
                       <div className="absolute top-[100%] left-1/2 -translate-x-1/2 pt-2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all duration-300 ease-out translate-y-4 group-hover:translate-y-0 z-50">
-                        <div className="bg-white/95 backdrop-blur-xl shadow-2xl border border-gray-100 p-8 min-w-[260px] flex flex-col gap-5">
+                        <div className="bg-white/95 backdrop-blur-xl shadow-2xl border border-gray-100 p-8 min-w-[260px] max-h-[70vh] overflow-y-auto flex flex-col gap-5">
                           {item.children.map((child: any) => (
                             <Link 
                               key={child.label}
@@ -297,11 +318,12 @@ export default function Navbar() {
           )}
         </div>
       </div>
+    </motion.nav>
 
       {/* 5. MOBILE MENU DRAWER */}
       {isMobileMenuOpen && !isSearchOpen && (
-        <div className="lg:hidden bg-white border-t border-gray-100 h-[calc(100vh-80px)] overflow-y-auto shadow-xl fixed w-full z-40">
-          <div className="flex flex-col p-4 space-y-2">
+        <div className="lg:hidden fixed inset-x-0 top-20 bottom-0 z-40 bg-white border-t border-gray-100 overflow-y-auto overscroll-contain shadow-xl [-webkit-overflow-scrolling:touch]">
+          <div className="flex flex-col p-4 pt-6 pb-28 space-y-2">
             {menuItems.map((item) => (
               <div key={item.label} className="border-b border-gray-50 last:border-none">
                 <div className="flex justify-between items-center">
@@ -314,21 +336,19 @@ export default function Navbar() {
                   </Link>
                   {item.children && (
                     <button 
+                      type="button"
                       onClick={() => toggleDropdown(item.label)} 
                       className="p-4 text-gray-500"
+                      aria-label={`Show ${item.label} brands`}
                     >
                       <ChevronDown size={16} className={`transform transition-transform duration-300 ${openDropdown === item.label ? 'rotate-180' : ''}`} />
                     </button>
                   )}
                 </div>
 
-                {item.children && (
-                  <div 
-                    className={`overflow-hidden transition-all duration-300 bg-gray-50 ${
-                      openDropdown === item.label ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'
-                    }`}
-                  >
-                    <div className="pl-4 py-2 space-y-2 mb-2">
+                {item.children && openDropdown === item.label && (
+                  <div className="bg-gray-50 rounded-sm">
+                    <div className="pl-4 py-2 space-y-1 mb-2">
                       {item.children.map((child: any) => (
                         <Link 
                           key={child.label} 
@@ -350,7 +370,6 @@ export default function Navbar() {
 
       {/* 6. CART DRAWER COMPONENT */}
       <CartDrawer isOpen={isCartOpen} setIsOpen={setIsCartOpen} />
-
-    </motion.nav>
+    </>
   );
 }
