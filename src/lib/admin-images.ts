@@ -9,8 +9,9 @@ async function authHeader() {
   return { Authorization: `Bearer ${token}` };
 }
 
-const MAX_SIDE = 1600;
-const SMALL_ENOUGH = 350 * 1024;
+// Browser does a first pass; the upload route compresses again with sharp.
+const MAX_SIDE = 1400;
+const SMALL_ENOUGH = 280 * 1024;
 
 // Makes big phone photos smaller before they go up, so the shop loads fast.
 // If anything goes wrong, the original photo is used as it is.

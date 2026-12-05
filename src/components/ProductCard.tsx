@@ -6,7 +6,19 @@ import { motion } from "framer-motion";
 import ProductImage from "./ProductImage";
 import { ShoppingBag, Check } from "lucide-react"; 
 import { useCart } from "../context/CartContext";
-import { discountPercent } from "../lib/utils"; 
+import { discountPercent } from "../lib/utils";
+
+function useDesktopHover() {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(hover: hover) and (min-width: 768px)");
+    const sync = () => setOk(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  return ok;
+} 
 
 interface ProductProps {
   product: any;
@@ -17,6 +29,7 @@ export default function ProductCard({ product, index = 0 }: ProductProps) {
   const { addToCart } = useCart();
   const [isAdded, setIsAdded] = useState(false);
   const [isDropActive, setIsDropActive] = useState(false);
+  const desktopHover = useDesktopHover();
 
   // 1. CHECK DROP STATUS ON MOUNT
   useEffect(() => {
@@ -92,14 +105,15 @@ export default function ProductCard({ product, index = 0 }: ProductProps) {
             src={mainImage}
             alt={product.name}
             fill
+            priority={index < 4}
             className={`object-cover transition-all duration-[800ms] ease-out group-hover:scale-105 ${
               hoverImage ? "group-hover:opacity-0" : ""
             }`}
             sizes="(max-width: 768px) 50vw, 25vw"
           />
           
-          {/* Secondary Image (Fades in and zooms slowly on hover) */}
-          {hoverImage && (
+          {/* Second photo only when a real mouse can hover. Phones never download it. */}
+          {hoverImage && desktopHover && (
             <ProductImage
               src={hoverImage}
               alt={product.name}

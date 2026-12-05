@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Tag } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import Reveal from "./Reveal";
+import ProductImage from "./ProductImage";
 import { motion } from "framer-motion";
 import { discountPercent } from "../lib/utils"; 
 
@@ -100,12 +101,12 @@ export default function OnSale({ initialProducts }: { initialProducts?: any[] })
                       {off}% off
                     </span>
                   )}
-                  <img
-                    src={product.images?.[0] || "/placeholder.jpg"}
+                  <ProductImage
+                    src={product.images?.[0]}
                     alt={product.name}
-                    loading={index < 2 ? "eager" : "lazy"}
-                    decoding="async"
-                    className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105"
+                    priority={index < 2}
+                    sizes="(max-width: 768px) 90vw, 450px"
+                    className="object-cover transition-transform duration-1000 group-hover:scale-105"
                   />
 
                   {/* THE EDITORIAL SPLIT-BADGE */}

@@ -12,41 +12,25 @@ type ProductImageProps = {
   className?: string;
   sizes?: string;
   priority?: boolean;
-  /** Use for thumbnails in a list (smaller) */
+  /** Skip site resizing only when you really need the original file. */
   unoptimized?: boolean;
 };
 
 /**
- * Renders a product image.
- * Remote photos load straight from their host so the request does not pass through this site.
- * Falls back to a placeholder when the photo is missing.
+ * Product photo that is resized for the phone or desktop that asked for it.
+ * If the photo fails, a plain placeholder is shown instead.
  */
 export default function ProductImage({
   src,
   alt,
   fill = true,
   className = "",
-  sizes,
+  sizes = "(max-width: 768px) 50vw, 25vw",
   priority = false,
-  unoptimized: forceUnoptimized,
+  unoptimized = false,
 }: ProductImageProps) {
   const [error, setError] = useState(false);
-  const resolvedSrc = src && src.startsWith("http") ? src : src || PLACEHOLDER;
-  const isRemote = resolvedSrc.startsWith("http");
-  const unoptimized = forceUnoptimized ?? isRemote;
-
-  if (error || !resolvedSrc) {
-    return (
-      <Image
-        src={PLACEHOLDER}
-        alt={alt}
-        fill={fill}
-        className={className}
-        sizes={sizes}
-        unoptimized
-      />
-    );
-  }
+  const resolvedSrc = !src || error ? PLACEHOLDER : src;
 
   return (
     <Image
@@ -56,7 +40,7 @@ export default function ProductImage({
       className={className}
       sizes={sizes}
       priority={priority}
-      unoptimized={unoptimized}
+      unoptimized={unoptimized || resolvedSrc === PLACEHOLDER}
       onError={() => setError(true)}
     />
   );

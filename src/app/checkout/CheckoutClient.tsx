@@ -9,7 +9,6 @@ import { useCart } from "../../context/CartContext";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import { usePaystackPayment } from "react-paystack";
-import { supabase } from "../../lib/supabase";
 import { discountPercent } from "../../lib/utils";
 
 export default function CheckoutClient() {
@@ -65,98 +64,38 @@ export default function CheckoutClient() {
     
     try {
       const hasPreOrder = cartItems.some(item => item.is_preorder);
+      const paymentRef = reference?.reference || reference;
 
-      // 1. Save the main order
-      const { data: orderData, error: orderError } = await supabase
-        .from("orders")
-        .insert([{
-          customer_name: `${formData.firstName} ${formData.lastName}`,
-          customer_email: formData.email,
-          customer_phone: formData.phone,
-          shipping_address: formData.address,
-          shipping_state: formData.state,
-          shipping_city: formData.city,
-          total_amount: finalTotal,
-          payment_reference: reference.reference,
-          payment_status: "paid", 
-          order_status: hasPreOrder ? "pre-order" : "processing",
-          order_notes: formData.orderNotes || null
-        }])
-        .select()
-        .single();
+      // Save the order on the server (bypasses the browser database lock that was blocking paid orders)
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference: paymentRef,
+          customer: formData,
+          items: cartItems.map((item) => ({
+            id: item.id,
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+            is_preorder: item.is_preorder ?? false,
+          })),
+          total: finalTotal,
+        }),
+      });
 
-      if (orderError) throw orderError;
-
-      // 2. Save order items
-      const itemsToInsert = cartItems.map((item) => ({
-        order_id: orderData.id,
-        product_id: item.id,
-        product_name: item.name,
-        quantity: item.quantity,
-        price_at_purchase: item.price,
-        is_preorder: item.is_preorder ?? false,
-      }));
-
-      const { error: itemsError } = await supabase
-        .from("order_items")
-        .insert(itemsToInsert);
-
-      if (itemsError) throw itemsError;
-
-      // 2b. Decrement stock only for in-stock items (not pre-orders)
-      const quantityByProduct: Record<string, number> = {};
-      for (const item of cartItems) {
-        if (item.is_preorder) continue;
-        const id = item.id;
-        quantityByProduct[id] = (quantityByProduct[id] ?? 0) + item.quantity;
-      }
-      for (const [productId, qty] of Object.entries(quantityByProduct)) {
-        const { data: product } = await supabase
-          .from("products")
-          .select("stock")
-          .eq("id", productId)
-          .single();
-        if (product) {
-          const newStock = Math.max(0, (product.stock ?? 0) - qty);
-          await supabase
-            .from("products")
-            .update({ stock: newStock, in_stock: newStock > 0 })
-            .eq("id", productId);
-        }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || "The order could not be saved.");
       }
 
-      // ==========================================
-      // 3. SEND THE LUXURY CONFIRMATION EMAIL
-      // ==========================================
-      try {
-        await fetch('/api/send-order-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: formData.email,
-            name: formData.firstName,
-            orderReference: reference.reference,
-            items: itemsToInsert,
-            total: finalTotal,
-            address: formData.address,
-            city: formData.city,
-            state: formData.state,
-            hasPreOrder,
-          })
-        });
-      } catch (emailError) {
-        // We log it but do not throw, so the customer still reaches the success page even if email fails!
-        console.error("Non-fatal error: Failed to send email via Resend", emailError);
-      }
-
-      // 4. Flag success, clear cart, and redirect perfectly
       isSuccessRef.current = true; 
       clearCart();
-      router.push(`/success?ref=${reference.reference}${hasDropItem ? '&drop=true' : ''}${hasPreOrder ? '&preorder=true' : ''}`);
+      router.push(`/success?ref=${paymentRef}${hasDropItem ? '&drop=true' : ''}${hasPreOrder ? '&preorder=true' : ''}`);
 
     } catch (error) {
       console.error("Error saving order:", error);
-      alert("Payment successful, but there was an error recording your order. Please contact support.");
+      alert("Payment successful, but there was an error recording your order. Please contact support with your Paystack receipt.");
       setProcessing(false);
     }
   };

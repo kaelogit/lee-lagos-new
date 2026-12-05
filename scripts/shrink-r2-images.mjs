@@ -9,12 +9,12 @@
  */
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 
-const MAX_SIDE = 1400;
-const SMALL_ENOUGH = 300 * 1024;
+const MAX_SIDE = 1200;
+const SMALL_ENOUGH = 180 * 1024;
 const onlyLook = process.argv.includes("--look");
 
 function loadEnvFile(name) {
@@ -95,12 +95,17 @@ async function shrinkOne(key) {
     withoutEnlargement: true,
   });
 
-  if (contentType.includes("png")) {
-    picture = picture.png({ compressionLevel: 9, palette: true, quality: 85 });
-  } else if (contentType.includes("webp")) {
-    picture = picture.webp({ quality: 82 });
+  // Stay in the same file type as the URL, so nothing breaks in the browser.
+  let outType = contentType;
+  if (contentType.includes("png") || key.toLowerCase().endsWith(".png") || info.hasAlpha) {
+    picture = picture.png({ compressionLevel: 9, palette: true, quality: 80 });
+    outType = "image/png";
+  } else if (contentType.includes("webp") || key.toLowerCase().endsWith(".webp")) {
+    picture = picture.webp({ quality: 78 });
+    outType = "image/webp";
   } else {
-    picture = picture.jpeg({ quality: 82, mozjpeg: true });
+    picture = picture.jpeg({ quality: 75, mozjpeg: true });
+    outType = "image/jpeg";
   }
 
   const smaller = await picture.toBuffer();
@@ -109,21 +114,31 @@ async function shrinkOne(key) {
   }
 
   if (!onlyLook) {
-    await r2.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: `originals/${key}`,
-        Body: original,
-        ContentType: contentType,
-      })
-    );
+    const backupKey = `originals/${key}`;
+    let hasBackup = false;
+    try {
+      await r2.send(new HeadObjectCommand({ Bucket: bucket, Key: backupKey }));
+      hasBackup = true;
+    } catch {
+      hasBackup = false;
+    }
+    if (!hasBackup) {
+      await r2.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: backupKey,
+          Body: original,
+          ContentType: contentType,
+        })
+      );
+    }
     await r2.send(
       new PutObjectCommand({
         Bucket: bucket,
         Key: key,
         Body: smaller,
-        ContentType: contentType,
-        CacheControl: "public, max-age=86400",
+        ContentType: outType,
+        CacheControl: "public, max-age=31536000, immutable",
       })
     );
   }

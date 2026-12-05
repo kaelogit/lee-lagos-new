@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "../../../lib/require-admin";
+import { compressProductImage } from "../../../lib/compress-image";
 import { r2Configured, uploadToR2 } from "../../../lib/r2";
 
 export const runtime = "nodejs";
@@ -34,13 +35,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "That photo is too large. Use one under 12 MB." }, { status: 400 });
   }
 
-  const rawExt = file.name.split(".").pop() || "jpg";
-  const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  const key = `products/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
   try {
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const url = await uploadToR2(key, bytes, file.type || "image/jpeg");
+    const raw = Buffer.from(await file.arrayBuffer());
+    const compressed = await compressProductImage(raw, file.type || "image/jpeg");
+    const key = `products/${Date.now()}-${Math.random().toString(36).slice(2)}.${compressed.extension}`;
+    const url = await uploadToR2(key, compressed.bytes, compressed.contentType);
     return NextResponse.json({ url });
   } catch (error) {
     console.error("R2 upload failed:", error);
