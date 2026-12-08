@@ -14,6 +14,7 @@ import ProductCard from "../../../components/ProductCard";
 import { useCart } from "../../../context/CartContext";
 import { motion } from "framer-motion";
 import { discountPercent } from "../../../lib/utils";
+import { trackContact, trackViewContent } from "../../../lib/meta-pixel";
 
 export default function ProductClientPage({ id }: { id: string }) {
   const [product, setProduct] = useState<any>(null);
@@ -38,6 +39,7 @@ export default function ProductClientPage({ id }: { id: string }) {
   const [timeLeft, setTimeLeft] = useState("");
 
   const sliderRef = useRef<HTMLDivElement>(null);
+  const viewedProductId = useRef<string | null>(null);
 
   // GET DATA FROM DATABASE
   useEffect(() => {
@@ -111,6 +113,26 @@ export default function ProductClientPage({ id }: { id: string }) {
     }
   }, [product]);
 
+  // Meta: one ViewContent per product open (not again on every re-render)
+  useEffect(() => {
+    if (!product?.id) return;
+    if (viewedProductId.current === product.id) return;
+    viewedProductId.current = product.id;
+
+    const standard = Number(product.price);
+    const onSale =
+      product.on_sale && product.sale_price && Number(product.sale_price) < standard
+        ? Number(product.sale_price)
+        : standard;
+
+    trackViewContent({
+      id: product.id,
+      name: product.name,
+      price: onSale,
+      category: product.category,
+    });
+  }, [product]);
+
   const handleQuantity = (type: 'inc' | 'dec') => {
     if (type === 'dec' && quantity > 1) setQuantity(prev => prev - 1);
     if (type === 'inc') setQuantity(prev => prev + 1);
@@ -165,7 +187,10 @@ export default function ProductClientPage({ id }: { id: string }) {
     const text = encodeURIComponent(`Check out this ${product.name} on Lees Jewellers.`);
     
     let link = "";
-    if (platform === 'whatsapp') link = `https://wa.me/?text=${text}%20${url}`;
+    if (platform === 'whatsapp') {
+      trackContact();
+      link = `https://wa.me/?text=${text}%20${url}`;
+    }
     else if (platform === 'facebook') link = `https://www.facebook.com/sharer/sharer.php?u=${url}`;
     else if (platform === 'twitter') link = `https://twitter.com/intent/tweet?url=${url}&text=${text}`;
     else { copyToClipboard(); return; }
@@ -332,6 +357,7 @@ export default function ProductClientPage({ id }: { id: string }) {
                   href={`https://wa.me/2349160003594?text=${encodeURIComponent(whatsappText)}`}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => trackContact()}
                   className="flex-1 bg-white border border-gray-300 text-black h-14 flex items-center justify-center gap-3 uppercase font-bold tracking-widest text-xs hover:bg-gray-50 hover:border-black transition-all rounded-lg"
                 >
                   <MessageCircle size={18} /> {isSoldOut ? "Pre-Order via WhatsApp" : "Request Video"}

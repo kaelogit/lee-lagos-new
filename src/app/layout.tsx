@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Montserrat, Lato } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "../context/CartContext";
 import SmoothScroll from "../components/SmoothScroll";
+import MetaPixel from "../components/MetaPixel";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -58,13 +60,15 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${montserrat.variable} ${lato.variable} antialiased`}>
+        <Suspense fallback={null}>
+          <MetaPixel />
+        </Suspense>
         <SmoothScroll />
         <CartProvider>
           <main className="pt-4">
             {children}
           </main>
         </CartProvider>
-        
       </body>
     </html>
   );

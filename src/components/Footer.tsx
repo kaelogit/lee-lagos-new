@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { MapPin, Phone, Mail, ArrowUpRight } from "lucide-react";
 import { motion } from "framer-motion";
+import { trackContact } from "../lib/meta-pixel";
 
 export default function Footer() {
   return (
@@ -67,6 +68,7 @@ export default function Footer() {
               href="https://wa.me/message/NFSDDTWF4HQCD1" 
               target="_blank" 
               rel="noopener noreferrer"
+              onClick={() => trackContact()}
               className="inline-flex items-center gap-2 border-b border-white pb-1 text-sm font-bold uppercase tracking-widest hover:text-gray-400 hover:border-gray-400 transition-all"
             >
               Chat With Us <ArrowUpRight size={16} />

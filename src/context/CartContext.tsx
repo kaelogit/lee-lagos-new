@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { trackAddToCart } from "../lib/meta-pixel";
 
 type CartItem = {
   id: string;
@@ -53,6 +54,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // 3. Cart Actions
   const addToCart = (item: CartItem) => {
+    trackAddToCart({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+      category: item.category,
+    });
+
     setCartItems((prev) => {
       const existingItem = prev.find((i) => i.id === item.id);
       if (existingItem) {
