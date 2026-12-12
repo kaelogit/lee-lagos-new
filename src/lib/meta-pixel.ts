@@ -1,4 +1,4 @@
-export const META_PIXEL_ID = "1201896445714156";
+export const META_PIXEL_ID = "2271304567155228";
 
 type Fbq = {
   (...args: unknown[]): void;
