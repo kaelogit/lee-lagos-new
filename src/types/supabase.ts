@@ -260,6 +260,139 @@ export type Database = {
         }
         Relationships: []
       }
+      gallery_settings: {
+        Row: {
+          id: number
+          access_code_hash: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: number
+          access_code_hash?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          access_code_hash?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      gallery_subcategories: {
+        Row: {
+          id: string
+          main_category: string
+          name: string
+          slug: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          main_category: string
+          name: string
+          slug: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          main_category?: string
+          name?: string
+          slug?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      gallery_pieces: {
+        Row: {
+          id: string
+          subcategory_id: string
+          name: string
+          slug: string
+          description: string | null
+          is_published: boolean
+          view_count: number
+          share_count: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          subcategory_id: string
+          name: string
+          slug: string
+          description?: string | null
+          is_published?: boolean
+          view_count?: number
+          share_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          subcategory_id?: string
+          name?: string
+          slug?: string
+          description?: string | null
+          is_published?: boolean
+          view_count?: number
+          share_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gallery_pieces_subcategory_id_fkey"
+            columns: ["subcategory_id"]
+            isOneToOne: false
+            referencedRelation: "gallery_subcategories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gallery_videos: {
+        Row: {
+          id: string
+          piece_id: string
+          label: string
+          video_key: string
+          poster_key: string | null
+          sort_order: number
+          view_count: number
+          share_count: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          piece_id: string
+          label?: string
+          video_key: string
+          poster_key?: string | null
+          sort_order?: number
+          view_count?: number
+          share_count?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          piece_id?: string
+          label?: string
+          video_key?: string
+          poster_key?: string | null
+          sort_order?: number
+          view_count?: number
+          share_count?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gallery_videos_piece_id_fkey"
+            columns: ["piece_id"]
+            isOneToOne: false
+            referencedRelation: "gallery_pieces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

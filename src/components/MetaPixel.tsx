@@ -16,11 +16,13 @@ export default function MetaPixel() {
 
   // Use the search string, not the object, so we don't re-fire on every render.
   const query = searchParams.toString();
+  const isPrivateGallery = pathname === "/gallery" || pathname.startsWith("/gallery/");
 
   useEffect(() => {
-    if (!ready) return;
+    // Keep the private lookbook off Meta ads tracking.
+    if (!ready || isPrivateGallery) return;
     trackPageView();
-  }, [pathname, query, ready]);
+  }, [pathname, query, ready, isPrivateGallery]);
 
   return (
     <>
@@ -42,15 +44,17 @@ export default function MetaPixel() {
           `,
         }}
       />
-      <noscript>
-        <img
-          height="1"
-          width="1"
-          style={{ display: "none" }}
-          src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
-          alt=""
-        />
-      </noscript>
+      {!isPrivateGallery && (
+        <noscript>
+          <img
+            height="1"
+            width="1"
+            style={{ display: "none" }}
+            src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
+            alt=""
+          />
+        </noscript>
+      )}
     </>
   );
 }

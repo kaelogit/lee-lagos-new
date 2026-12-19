@@ -1,4 +1,10 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 let client: S3Client | null = null;
 
@@ -79,8 +85,7 @@ export async function uploadToR2(key: string, body: Buffer, contentType: string)
   return publicUrlForKey(key);
 }
 
-export async function deleteFromR2(url: string) {
-  const key = keyFromImageUrl(url);
+export async function deleteKeyFromR2(key: string) {
   if (!key) return false;
   await r2Client().send(
     new DeleteObjectCommand({
@@ -89,4 +94,29 @@ export async function deleteFromR2(url: string) {
     })
   );
   return true;
+}
+
+export async function deleteFromR2(url: string) {
+  const key = keyFromImageUrl(url);
+  if (!key) return false;
+  return deleteKeyFromR2(key);
+}
+
+/** Short-lived upload link so the browser can send a video straight to R2. */
+export async function createPresignedPutUrl(key: string, contentType: string, expiresIn = 600) {
+  const command = new PutObjectCommand({
+    Bucket: required("R2_BUCKET_NAME"),
+    Key: key,
+    ContentType: contentType,
+  });
+  return getSignedUrl(r2Client(), command, { expiresIn });
+}
+
+/** Short-lived play / poster link for unlocked gallery visitors. */
+export async function createPresignedGetUrl(key: string, expiresIn = 7200) {
+  const command = new GetObjectCommand({
+    Bucket: required("R2_BUCKET_NAME"),
+    Key: key,
+  });
+  return getSignedUrl(r2Client(), command, { expiresIn });
 }
