@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   const db = supabaseAdmin();
   if (!db) {
-    return NextResponse.json({ error: "The gallery database is not ready." }, { status: 500 });
+    return NextResponse.json({ error: "The gallery is not ready yet." }, { status: 500 });
   }
 
   const { data, error } = await db
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
   const db = supabaseAdmin();
   if (!db) {
-    return NextResponse.json({ error: "The gallery database is not ready." }, { status: 500 });
+    return NextResponse.json({ error: "The gallery is not ready yet." }, { status: 500 });
   }
 
   const code = makeGalleryAccessCode();

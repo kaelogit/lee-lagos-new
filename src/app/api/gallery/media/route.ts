@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   if (!(await isGalleryUnlocked())) {
-    return NextResponse.json({ error: "Gallery is locked." }, { status: 401 });
+    return NextResponse.json({ error: "Enter the code first." }, { status: 401 });
   }
 
   const videoId = new URL(request.url).searchParams.get("id")?.trim() || "";

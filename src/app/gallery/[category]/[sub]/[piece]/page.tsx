@@ -18,7 +18,7 @@ export async function generateMetadata({
   if (!detail) return { title: "Gallery" };
   return {
     title: detail.name,
-    description: detail.description || "Private lookbook piece.",
+    description: detail.description || "Gallery from Lees Jewellers.",
     robots: { index: false, follow: false },
   };
 }

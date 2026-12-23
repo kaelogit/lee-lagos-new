@@ -19,7 +19,7 @@ export default function MetaPixel() {
   const isPrivateGallery = pathname === "/gallery" || pathname.startsWith("/gallery/");
 
   useEffect(() => {
-    // Keep the private lookbook off Meta ads tracking.
+    // Keep the gallery off Meta ads tracking.
     if (!ready || isPrivateGallery) return;
     trackPageView();
   }, [pathname, query, ready, isPrivateGallery]);

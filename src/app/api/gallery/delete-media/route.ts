@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   }
 
   if (!r2Configured()) {
-    return NextResponse.json({ error: "Storage is not set up yet." }, { status: 500 });
+    return NextResponse.json({ error: "Video files are not ready yet." }, { status: 500 });
   }
 
   const body = await request.json().catch(() => null);

@@ -50,7 +50,7 @@ async function bump(
 
 export async function POST(request: Request) {
   if (!(await isGalleryUnlocked())) {
-    return NextResponse.json({ error: "Gallery is locked." }, { status: 401 });
+    return NextResponse.json({ error: "Enter the code first." }, { status: 401 });
   }
 
   if (!allowTrack(clientKey(request))) {

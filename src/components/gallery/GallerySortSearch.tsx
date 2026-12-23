@@ -30,7 +30,7 @@ export default function GallerySortSearch({
         type="search"
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
-        placeholder="Search pieces"
+        placeholder="Search"
         className="h-11 w-full rounded-sm border border-white/15 bg-white/5 px-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-white/40 sm:max-w-xs"
       />
       <div className="flex gap-2">

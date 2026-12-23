@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   if (!r2Configured()) {
     return NextResponse.json(
-      { error: "Image storage is not set up yet. Add the Cloudflare R2 keys, then try again." },
+      { error: "Video upload is not ready yet." },
       { status: 500 }
     );
   }

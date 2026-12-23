@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, ChevronRight, ChevronUp, ChevronDown } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronUp, ChevronDown, Upload } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
 import {
   GALLERY_MAIN_CATEGORIES,
@@ -35,6 +35,7 @@ export default function GalleryAdminPage() {
   const [subs, setSubs] = useState<GallerySubcategory[]>([]);
   const [pieces, setPieces] = useState<GalleryPiece[]>([]);
   const [videos, setVideos] = useState<GalleryVideo[]>([]);
+  const [videoCounts, setVideoCounts] = useState<Record<string, number>>({});
   const [activeSubId, setActiveSubId] = useState<string>("");
   const [activePieceId, setActivePieceId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -46,10 +47,8 @@ export default function GalleryAdminPage() {
   const [editingSubId, setEditingSubId] = useState<string>("");
   const [editingSubName, setEditingSubName] = useState("");
   const [pieceForm, setPieceForm] = useState<PieceForm | null>(null);
-  const [variantKind, setVariantKind] = useState<"color" | "size" | "both" | "custom">("color");
-  const [variantColor, setVariantColor] = useState("");
-  const [variantSize, setVariantSize] = useState("");
-  const [variantCustom, setVariantCustom] = useState("");
+  const [videoName, setVideoName] = useState("");
+  const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   const [hasAccessCode, setHasAccessCode] = useState(false);
   const [accessUpdatedAt, setAccessUpdatedAt] = useState<string | null>(null);
   const [freshAccessCode, setFreshAccessCode] = useState("");
@@ -77,8 +76,8 @@ export default function GalleryAdminPage() {
 
   async function regenerateAccessCode() {
     const warn = hasAccessCode
-      ? "Make a new 6-digit code? The old code will stop working for new visitors."
-      : "Create the gallery access code now?";
+      ? "Make a new code? The old code will stop working."
+      : "Create a gallery code now?";
     if (!window.confirm(warn)) return;
 
     setAccessBusy(true);
@@ -112,31 +111,9 @@ export default function GalleryAdminPage() {
     }
   }
 
-  function buildVariantLabel() {
-    if (variantKind === "color") return variantColor.trim() || "Color";
-    if (variantKind === "size") return variantSize.trim() || "Size";
-    if (variantKind === "both") {
-      const color = variantColor.trim();
-      const size = variantSize.trim();
-      if (color && size) return `${color} · ${size}`;
-      return color || size || "Option";
-    }
-    return variantCustom.trim() || "Option";
-  }
-
-  function resetVariantFields() {
-    setVariantColor("");
-    setVariantSize("");
-    setVariantCustom("");
-  }
-
   const activeSub = useMemo(
     () => subs.find((sub) => sub.id === activeSubId) || null,
     [subs, activeSubId]
-  );
-  const activePiece = useMemo(
-    () => pieces.find((piece) => piece.id === activePieceId) || null,
-    [pieces, activePieceId]
   );
 
   const loadSubs = useCallback(async (category: string) => {
@@ -160,6 +137,23 @@ export default function GalleryAdminPage() {
     return (data || []) as GalleryPiece[];
   }, []);
 
+  const loadVideoCounts = useCallback(async (pieceRows: GalleryPiece[]) => {
+    if (pieceRows.length === 0) return {} as Record<string, number>;
+    const { data, error } = await supabase
+      .from("gallery_videos")
+      .select("piece_id")
+      .in(
+        "piece_id",
+        pieceRows.map((piece) => piece.id)
+      );
+    if (error) throw new Error(error.message);
+    const counts: Record<string, number> = {};
+    for (const row of data || []) {
+      counts[row.piece_id] = (counts[row.piece_id] || 0) + 1;
+    }
+    return counts;
+  }, []);
+
   const loadVideos = useCallback(async (pieceId: string) => {
     if (!pieceId) return [] as GalleryVideo[];
     const { data, error } = await supabase
@@ -170,6 +164,16 @@ export default function GalleryAdminPage() {
     if (error) throw new Error(error.message);
     return (data || []) as GalleryVideo[];
   }, []);
+
+  const refreshPieces = useCallback(
+    async (subcategoryId: string) => {
+      const nextPieces = subcategoryId ? await loadPieces(subcategoryId) : [];
+      setPieces(nextPieces);
+      setVideoCounts(await loadVideoCounts(nextPieces));
+      return nextPieces;
+    },
+    [loadPieces, loadVideoCounts]
+  );
 
   const refresh = useCallback(
     async (category = mainCategory, keepSubId?: string) => {
@@ -183,22 +187,23 @@ export default function GalleryAdminPage() {
           nextSubs[0]?.id ||
           "";
         setActiveSubId(preferred);
-        const nextPieces = preferred ? await loadPieces(preferred) : [];
-        setPieces(nextPieces);
+        await refreshPieces(preferred);
         setActivePieceId("");
         setVideos([]);
+        setPieceForm(null);
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "Could not load the gallery.");
         setSubs([]);
         setPieces([]);
         setVideos([]);
+        setVideoCounts({});
         setActiveSubId("");
         setActivePieceId("");
       } finally {
         setLoading(false);
       }
     },
-    [loadPieces, loadSubs, mainCategory]
+    [loadSubs, mainCategory, refreshPieces]
   );
 
   useEffect(() => {
@@ -215,23 +220,31 @@ export default function GalleryAdminPage() {
     setPieceForm(null);
     setActivePieceId("");
     setVideos([]);
+    setVideoName("");
     setLoading(true);
     setMessage("");
     try {
-      setPieces(await loadPieces(subId));
+      await refreshPieces(subId);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load pieces.");
       setPieces([]);
+      setVideoCounts({});
     } finally {
       setLoading(false);
     }
   }
 
   async function openPieceVideos(pieceId: string) {
+    if (activePieceId === pieceId) {
+      setActivePieceId("");
+      setVideos([]);
+      setVideoName("");
+      return;
+    }
     setActivePieceId(pieceId);
+    setPieceForm(null);
     setMessage("");
     try {
-      // Pull fresh view/share numbers when opening a piece.
       const { data: freshPiece } = await supabase
         .from("gallery_pieces")
         .select("*")
@@ -242,7 +255,9 @@ export default function GalleryAdminPage() {
           prev.map((row) => (row.id === pieceId ? (freshPiece as GalleryPiece) : row))
         );
       }
-      setVideos(await loadVideos(pieceId));
+      const nextVideos = await loadVideos(pieceId);
+      setVideos(nextVideos);
+      setVideoCounts((prev) => ({ ...prev, [pieceId]: nextVideos.length }));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load videos.");
       setVideos([]);
@@ -252,7 +267,7 @@ export default function GalleryAdminPage() {
   async function addSubcategory() {
     const name = newSubName.trim();
     if (!name) {
-      setMessage("Type a subcategory name first.");
+      setMessage("Type a folder name first.");
       return;
     }
     const slug = slugifyGallery(name);
@@ -272,9 +287,7 @@ export default function GalleryAdminPage() {
 
     if (error) {
       setMessage(
-        error.code === "23505"
-          ? "That subcategory already exists under this main line."
-          : error.message
+        error.code === "23505" ? "That folder name is already used here." : error.message
       );
       return;
     }
@@ -304,9 +317,7 @@ export default function GalleryAdminPage() {
 
     if (error) {
       setMessage(
-        error.code === "23505"
-          ? "That subcategory name is already used here."
-          : error.message
+        error.code === "23505" ? "That folder name is already used here." : error.message
       );
       return;
     }
@@ -358,7 +369,7 @@ export default function GalleryAdminPage() {
       await refresh(mainCategory);
       setMessage("Folder deleted.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not delete the subcategory.");
+      setMessage(error instanceof Error ? error.message : "Could not delete the folder.");
     } finally {
       setSaving(false);
     }
@@ -399,17 +410,52 @@ export default function GalleryAdminPage() {
     if (result.error) {
       setMessage(
         result.error.code === "23505"
-          ? "A piece with a similar name already exists in this subcategory."
+          ? "A piece with a similar name already exists in this folder."
           : result.error.message
       );
       return;
     }
 
     const saved = result.data as GalleryPiece;
+    const isNew = !pieceForm.id;
+    const fileToUpload = isNew ? pendingVideoFile : null;
     setPieceForm(null);
-    setPieces(await loadPieces(activeSubId));
-    await openPieceVideos(saved.id);
-    setMessage(pieceForm.id ? "Piece saved." : "Piece added.");
+    setPendingVideoFile(null);
+    await refreshPieces(activeSubId);
+    setActivePieceId(saved.id);
+
+    if (fileToUpload) {
+      setUploading(true);
+      setUploadLabel("Starting…");
+      try {
+        await uploadGalleryVideoVariant(
+          saved.id,
+          fileToUpload,
+          videoName.trim() || "Video",
+          0,
+          setUploadLabel
+        );
+        const nextVideos = await loadVideos(saved.id);
+        setVideos(nextVideos);
+        setVideoCounts((prev) => ({ ...prev, [saved.id]: nextVideos.length }));
+        setVideoName("");
+        setMessage("Piece and video added.");
+      } catch (error) {
+        setVideos(await loadVideos(saved.id));
+        setMessage(
+          error instanceof Error
+            ? `Piece saved, but the video did not upload. ${error.message}`
+            : "Piece saved, but the video did not upload."
+        );
+      } finally {
+        setUploading(false);
+        setUploadLabel("");
+      }
+      return;
+    }
+
+    setVideos(await loadVideos(saved.id));
+    setMessage(isNew ? "Piece saved. Add the video below." : "Piece saved.");
   }
 
   async function deletePiece(piece: GalleryPiece) {
@@ -431,7 +477,7 @@ export default function GalleryAdminPage() {
         setActivePieceId("");
         setVideos([]);
       }
-      setPieces(await loadPieces(activeSubId));
+      await refreshPieces(activeSubId);
       setMessage("Piece deleted.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete the piece.");
@@ -440,25 +486,12 @@ export default function GalleryAdminPage() {
     }
   }
 
-  function variantFieldsReady() {
-    if (variantKind === "color") return Boolean(variantColor.trim());
-    if (variantKind === "size") return Boolean(variantSize.trim());
-    if (variantKind === "both") return Boolean(variantColor.trim() && variantSize.trim());
-    return Boolean(variantCustom.trim());
-  }
-
   async function onPickVideo(file: File | null) {
     if (!file || !activePieceId) return;
-    if (!variantFieldsReady()) {
-      setMessage(
-        variantKind === "both"
-          ? "Fill in both color and size before adding the video."
-          : variantKind === "custom"
-            ? "Type a custom label before adding the video."
-            : variantKind === "size"
-              ? "Type the size before adding the video."
-              : "Type the color before adding the video."
-      );
+    const isFirst = videos.length === 0;
+    const name = videoName.trim() || (isFirst ? "Video" : "");
+    if (!name) {
+      setMessage("Say what is different about this video, like Blue or 42mm.");
       return;
     }
     setUploading(true);
@@ -468,12 +501,14 @@ export default function GalleryAdminPage() {
       await uploadGalleryVideoVariant(
         activePieceId,
         file,
-        buildVariantLabel(),
+        name,
         videos.length,
         setUploadLabel
       );
-      setVideos(await loadVideos(activePieceId));
-      resetVariantFields();
+      const nextVideos = await loadVideos(activePieceId);
+      setVideos(nextVideos);
+      setVideoCounts((prev) => ({ ...prev, [activePieceId]: nextVideos.length }));
+      setVideoName("");
       setMessage("Video added.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Upload failed.");
@@ -484,11 +519,11 @@ export default function GalleryAdminPage() {
   }
 
   async function renameVideo(video: GalleryVideo) {
-    const next = window.prompt("Option label", video.label || "");
+    const next = window.prompt("Name", video.label || "");
     if (next === null) return;
     const label = next.trim();
     if (!label) {
-      setMessage("Option label cannot be empty.");
+      setMessage("Give it a name.");
       return;
     }
     if (label === video.label) return;
@@ -502,11 +537,11 @@ export default function GalleryAdminPage() {
       return;
     }
     setVideos(await loadVideos(activePieceId));
-    setMessage("Label saved.");
+    setMessage("Name saved.");
   }
 
   async function deleteVideo(video: GalleryVideo) {
-    const ok = window.confirm(`Delete the "${video.label || "option"}" clip?\n\nThis cannot be undone.`);
+    const ok = window.confirm(`Delete the "${video.label || "video"}" video?\n\nThis cannot be undone.`);
     if (!ok) return;
 
     setSaving(true);
@@ -515,7 +550,9 @@ export default function GalleryAdminPage() {
       await deleteGalleryMediaKeys([video.video_key, video.poster_key || ""].filter(Boolean));
       const { error } = await supabase.from("gallery_videos").delete().eq("id", video.id);
       if (error) throw new Error(error.message);
-      setVideos(await loadVideos(activePieceId));
+      const nextVideos = await loadVideos(activePieceId);
+      setVideos(nextVideos);
+      setVideoCounts((prev) => ({ ...prev, [activePieceId]: nextVideos.length }));
       setMessage("Video deleted.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not delete the video.");
@@ -544,55 +581,54 @@ export default function GalleryAdminPage() {
   }
 
   return (
-    <div className="animate-in fade-in duration-500">
-      <div className="mb-8 border-b border-lee-light-grey pb-4">
-        <h1 className="text-xs font-bold uppercase tracking-[0.2em] text-lee-black">
+    <div className="animate-in fade-in duration-500 max-w-5xl">
+      <div className="mb-6">
+        <h1 className="text-2xl font-heading font-bold uppercase tracking-tight text-lee-black">
           Gallery
         </h1>
+        <p className="mt-2 text-sm text-lee-grey">
+          Pick a line, pick a folder, then add the piece and its video together.
+        </p>
       </div>
 
       {message && (
-        <p className="mb-6 text-xs text-lee-black bg-lee-light-grey/60 border border-lee-light-grey px-4 py-3 rounded-sm">
+        <p className="mb-6 text-sm text-lee-black bg-white border border-lee-light-grey px-4 py-3 rounded-sm">
           {message}
         </p>
       )}
 
-      <section className="mb-8 bg-lee-white border border-lee-light-grey rounded-sm p-5">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <section className="mb-6 bg-white border border-lee-light-grey rounded-sm p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-lee-black mb-1">
-              Access code
-            </h2>
-            <p className="text-[10px] uppercase tracking-widest text-lee-grey mt-2">
+            <h2 className="text-sm font-bold text-lee-black">Share code</h2>
+            <p className="text-sm text-lee-grey mt-1">
               {hasAccessCode
                 ? accessUpdatedAt
-                  ? `Set · ${new Date(accessUpdatedAt).toLocaleString()}`
-                  : "Set"
-                : "No code yet"}
+                  ? `Code is ready · last changed ${new Date(accessUpdatedAt).toLocaleString()}`
+                  : "Code is ready"
+                : "Create a code before you share the gallery link"}
             </p>
           </div>
           <button
             type="button"
             disabled={accessBusy}
             onClick={regenerateAccessCode}
-            className="shrink-0 bg-lee-black text-white px-5 h-11 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
+            className="shrink-0 bg-lee-black text-white px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
           >
             {accessBusy ? "Working…" : hasAccessCode ? "Make new code" : "Create code"}
           </button>
         </div>
 
         {freshAccessCode && (
-          <div className="mt-5 border border-lee-black/20 bg-lee-light-grey/50 rounded-sm p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="mt-4 border border-lee-black/20 bg-lee-light-grey/50 rounded-sm p-4 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex-1">
-              <p className="text-[10px] uppercase tracking-widest text-lee-grey mb-1">
-                Shown once
-              </p>
+              <p className="text-xs text-lee-grey mb-1">Copy this now. It will not show again.</p>
               <p className="font-mono text-2xl tracking-[0.35em] text-lee-black">{freshAccessCode}</p>
             </div>
             <button
               type="button"
               onClick={copyAccessCode}
-              className="border border-lee-black px-5 h-11 text-[9px] font-bold uppercase tracking-widest rounded-sm"
+              className="border border-lee-black px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm"
             >
               Copy code
             </button>
@@ -600,36 +636,122 @@ export default function GalleryAdminPage() {
         )}
       </section>
 
-      <div className="mb-8 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {GALLERY_MAIN_CATEGORIES.map((category) => (
-          <button
-            key={category}
-            type="button"
-            onClick={() => {
-              setMainCategory(category);
-              setPieceForm(null);
-              setEditingSubId("");
-              setActivePieceId("");
-              setVideos([]);
-            }}
-            className={`shrink-0 px-4 py-2 text-[10px] font-bold uppercase tracking-widest rounded-sm border transition-colors ${
-              mainCategory === category
-                ? "bg-lee-black text-white border-lee-black"
-                : "bg-lee-white text-lee-grey border-lee-light-grey hover:border-lee-black hover:text-lee-black"
-            }`}
-          >
-            {category}
-          </button>
-        ))}
-      </div>
+      <section className="mb-6 bg-white border border-lee-light-grey rounded-sm p-5">
+        <h2 className="text-sm font-bold text-lee-black mb-3">1. Pick a line</h2>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {GALLERY_MAIN_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => {
+                setMainCategory(category);
+                setPieceForm(null);
+                setEditingSubId("");
+                setActivePieceId("");
+                setVideos([]);
+                setVideoName("");
+              }}
+              className={`shrink-0 px-4 py-2 text-sm font-bold rounded-sm border transition-colors ${
+                mainCategory === category
+                  ? "bg-lee-black text-white border-lee-black"
+                  : "bg-white text-lee-grey border-lee-light-grey hover:border-lee-black hover:text-lee-black"
+              }`}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+      </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
-        <section className="xl:col-span-4 bg-lee-white border border-lee-light-grey rounded-sm p-5">
-          <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-lee-black mb-4">
-            Subcategories in {mainCategory}
-          </h2>
+      <section className="mb-6 bg-white border border-lee-light-grey rounded-sm p-5">
+        <h2 className="text-sm font-bold text-lee-black mb-1">2. Pick a folder in {mainCategory}</h2>
+        <p className="text-sm text-lee-grey mb-4">
+          Tap a folder you already made, like Cartier. Only add a new folder if it is not in the list.
+        </p>
 
-          <div className="flex gap-2 mb-5">
+        {loading && subs.length === 0 ? (
+          <p className="text-sm text-lee-grey mb-4">Loading...</p>
+        ) : subs.length === 0 ? (
+          <p className="text-sm text-lee-grey mb-4">No folders yet. Add the first one below.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {subs.map((sub) => {
+              const selected = sub.id === activeSubId;
+              const editing = sub.id === editingSubId;
+              if (editing) {
+                return (
+                  <div key={sub.id} className="w-full border border-lee-black rounded-sm p-3 space-y-2">
+                    <input
+                      type="text"
+                      value={editingSubName}
+                      onChange={(e) => setEditingSubName(e.target.value)}
+                      className="w-full bg-transparent border border-lee-light-grey h-10 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={saveSubcategoryRename}
+                        className="bg-lee-black text-white px-4 h-9 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSubId("");
+                          setEditingSubName("");
+                        }}
+                        className="border border-lee-light-grey px-4 h-9 text-[10px] font-bold uppercase tracking-widest rounded-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={sub.id}
+                  className={`inline-flex items-center gap-1 rounded-sm border ${
+                    selected ? "border-lee-black bg-lee-black text-white" : "border-lee-light-grey bg-white"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectSub(sub.id)}
+                    className="px-4 h-10 text-sm font-bold"
+                  >
+                    {sub.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Rename ${sub.name}`}
+                    onClick={() => {
+                      setEditingSubId(sub.id);
+                      setEditingSubName(sub.name);
+                    }}
+                    className={`p-2 ${selected ? "text-white/70 hover:text-white" : "text-lee-grey hover:text-lee-black"}`}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${sub.name}`}
+                    onClick={() => deleteSubcategory(sub)}
+                    className={`p-2 pr-3 ${selected ? "text-white/70 hover:text-white" : "text-lee-grey hover:text-lee-red"}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="mt-5 pt-4 border-t border-lee-light-grey">
+          <p className="text-sm font-bold text-lee-black mb-2">Need a new folder?</p>
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={newSubName}
@@ -640,413 +762,331 @@ export default function GalleryAdminPage() {
                   addSubcategory();
                 }
               }}
-              placeholder="e.g. Cartier"
-              className="flex-1 bg-transparent border border-lee-light-grey h-10 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
+              placeholder="New folder name, e.g. Cartier"
+              className="flex-1 bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
             />
             <button
               type="button"
               disabled={saving}
               onClick={addSubcategory}
-              className="shrink-0 bg-lee-black text-white px-3 h-10 text-[9px] font-bold uppercase tracking-widest hover:bg-lee-black/90 disabled:opacity-60 rounded-sm"
+              className="inline-flex items-center justify-center gap-2 border border-lee-black text-lee-black px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
             >
-              <Plus size={14} />
+              <Plus size={14} /> Add new folder
             </button>
           </div>
+        </div>
+      </section>
 
-          {loading && subs.length === 0 ? (
-            <p className="text-[10px] uppercase tracking-widest text-lee-grey animate-pulse">
-              Loading...
+      <section className="bg-white border border-lee-light-grey rounded-sm p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-bold text-lee-black">
+              3. Piece and video{activeSub ? ` in ${activeSub.name}` : ""}
+            </h2>
+            <p className="text-sm text-lee-grey mt-1">
+              The piece name is the item. The video is the clip of that item.
             </p>
-          ) : subs.length === 0 ? (
-            <p className="text-xs text-lee-grey">No folders yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {subs.map((sub) => {
-                const selected = sub.id === activeSubId;
-                const editing = sub.id === editingSubId;
-                return (
-                  <li
-                    key={sub.id}
-                    className={`border rounded-sm p-3 ${
-                      selected ? "border-lee-black bg-lee-light-grey/40" : "border-lee-light-grey"
-                    }`}
-                  >
-                    {editing ? (
-                      <div className="space-y-2">
-                        <input
-                          type="text"
-                          value={editingSubName}
-                          onChange={(e) => setEditingSubName(e.target.value)}
-                          className="w-full bg-transparent border border-lee-light-grey h-9 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
-                        />
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={saveSubcategoryRename}
-                            className="flex-1 bg-lee-black text-white h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSubId("");
-                              setEditingSubName("");
-                            }}
-                            className="flex-1 border border-lee-light-grey h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => selectSub(sub.id)}
-                          className="flex-1 text-left min-w-0"
-                        >
-                          <span className="block text-sm font-bold uppercase tracking-wide text-lee-black truncate">
-                            {sub.name}
-                          </span>
-                          <span className="text-[9px] uppercase tracking-widest text-lee-grey">
-                            {sub.slug}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Rename ${sub.name}`}
-                          onClick={() => {
-                            setEditingSubId(sub.id);
-                            setEditingSubName(sub.name);
-                          }}
-                          className="p-2 text-lee-grey hover:text-lee-black"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${sub.name}`}
-                          onClick={() => deleteSubcategory(sub)}
-                          className="p-2 text-lee-grey hover:text-lee-red"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                        {selected && <ChevronRight size={14} className="text-lee-black shrink-0" />}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+          </div>
+          <button
+            type="button"
+            disabled={!activeSubId}
+            onClick={() => {
+              setPieceForm(blankPiece());
+              setActivePieceId("");
+              setVideos([]);
+              setPendingVideoFile(null);
+              setVideoName("");
+            }}
+            className="inline-flex items-center justify-center gap-2 bg-lee-black text-white px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+          >
+            <Plus size={14} /> Add a piece
+          </button>
+        </div>
 
-        <section className="xl:col-span-8 space-y-6">
-          <div className="bg-lee-white border border-lee-light-grey rounded-sm p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
-              <div>
-                <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-lee-black">
-                  Pieces
-                </h2>
-                <p className="text-[10px] uppercase tracking-widest text-lee-grey mt-1">
-                  {activeSub ? `${activeSub.name} · ${pieces.length}` : "Pick a folder"}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={!activeSubId}
-                onClick={() => setPieceForm(blankPiece())}
-                className="inline-flex items-center justify-center gap-2 bg-lee-black text-white px-5 h-10 text-[9px] font-bold uppercase tracking-widest hover:bg-lee-black/90 disabled:opacity-40 rounded-sm"
-              >
-                <Plus size={14} /> Add piece
-              </button>
+        {pieceForm && (
+          <div className="mb-5 border border-lee-black rounded-sm p-4 space-y-4">
+            <h3 className="text-sm font-bold text-lee-black">
+              {pieceForm.id ? "Edit piece" : "New piece and video"}
+            </h3>
+            <div>
+              <label className="block text-sm text-lee-grey mb-2">Piece name</label>
+              <input
+                type="text"
+                value={pieceForm.name}
+                onChange={(e) => setPieceForm({ ...pieceForm, name: e.target.value })}
+                className="w-full bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
+                placeholder="The item, e.g. Santos Medium"
+              />
             </div>
-
-            {pieceForm && (
-              <div className="mb-6 border border-lee-light-grey rounded-sm p-4 space-y-4">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-lee-black">
-                  {pieceForm.id ? "Edit piece" : "New piece"}
-                </h3>
-                <div>
-                  <label className="block text-[10px] uppercase tracking-widest text-lee-grey mb-2">
-                    Name *
-                  </label>
+            <div>
+              <label className="block text-sm text-lee-grey mb-2">Notes (optional)</label>
+              <textarea
+                value={pieceForm.description}
+                onChange={(e) => setPieceForm({ ...pieceForm, description: e.target.value })}
+                rows={3}
+                className="w-full bg-transparent border border-lee-light-grey p-3 text-sm outline-none focus:border-lee-black rounded-sm resize-y"
+                placeholder="Optional"
+              />
+            </div>
+            <label className="flex items-center gap-3 text-sm text-lee-black">
+              <input
+                type="checkbox"
+                checked={pieceForm.is_published}
+                onChange={(e) => setPieceForm({ ...pieceForm, is_published: e.target.checked })}
+                className="size-4"
+              />
+              Show this piece in the gallery
+            </label>
+            {!pieceForm.id && (
+              <div className="border border-lee-light-grey rounded-sm p-4 space-y-3 bg-lee-light-grey/30">
+                <p className="text-sm font-bold text-lee-black">Video of this piece</p>
+                <p className="text-sm text-lee-grey">
+                  Choose the clip now. You can add more videos later if this piece has other colors or sizes.
+                </p>
+                <label
+                  className={`inline-flex items-center justify-center gap-2 bg-lee-black text-white px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm cursor-pointer ${
+                    saving || uploading ? "opacity-60 pointer-events-none" : ""
+                  }`}
+                >
+                  <Upload size={14} />
+                  {pendingVideoFile ? pendingVideoFile.name : "Choose video"}
                   <input
-                    type="text"
-                    value={pieceForm.name}
-                    onChange={(e) => setPieceForm({ ...pieceForm, name: e.target.value })}
-                    className="w-full bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
-                    placeholder="e.g. Santos Medium Blue Dial"
+                    type="file"
+                    accept="video/*"
+                    className="hidden"
+                    disabled={saving || uploading}
+                    onChange={(e) => {
+                      setPendingVideoFile(e.target.files?.[0] || null);
+                      e.target.value = "";
+                    }}
                   />
-                </div>
-                <div>
-                  <label className="block text-[10px] uppercase tracking-widest text-lee-grey mb-2">
-                    Description
-                  </label>
-                  <textarea
-                    value={pieceForm.description}
-                    onChange={(e) => setPieceForm({ ...pieceForm, description: e.target.value })}
-                    rows={4}
-                    className="w-full bg-transparent border border-lee-light-grey p-3 text-sm outline-none focus:border-lee-black rounded-sm resize-y"
-                    placeholder="Optional"
-                  />
-                </div>
-                <label className="flex items-center gap-3 text-xs text-lee-black">
-                  <input
-                    type="checkbox"
-                    checked={pieceForm.is_published}
-                    onChange={(e) => setPieceForm({ ...pieceForm, is_published: e.target.checked })}
-                    className="size-4"
-                  />
-                  Published
                 </label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={savePiece}
-                    className="bg-lee-black text-white px-5 h-10 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
-                  >
-                    {saving ? "Saving..." : "Save piece"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPieceForm(null)}
-                    className="border border-lee-light-grey px-5 h-10 text-[9px] font-bold uppercase tracking-widest rounded-sm"
-                  >
-                    Cancel
-                  </button>
-                </div>
               </div>
             )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={saving || uploading}
+                onClick={savePiece}
+                className="bg-lee-black text-white px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-60"
+              >
+                {saving || uploading
+                  ? uploadLabel || "Saving..."
+                  : pieceForm.id
+                    ? "Save piece"
+                    : pendingVideoFile
+                      ? "Save piece and video"
+                      : "Save piece"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPieceForm(null);
+                  setPendingVideoFile(null);
+                }}
+                className="border border-lee-light-grey px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
-            {!activeSubId ? (
-              <p className="text-xs text-lee-grey">Pick a folder.</p>
-            ) : loading ? (
-              <p className="text-[10px] uppercase tracking-widest text-lee-grey animate-pulse">
-                Loading pieces...
-              </p>
-            ) : pieces.length === 0 ? (
-              <p className="text-xs text-lee-grey">No pieces yet.</p>
-            ) : (
-              <ul className="space-y-3">
-                {pieces.map((piece) => (
-                  <li
-                    key={piece.id}
-                    className={`border rounded-sm p-4 flex flex-col sm:flex-row sm:items-center gap-4 ${
-                      activePieceId === piece.id ? "border-lee-black" : "border-lee-light-grey"
-                    }`}
-                  >
+        {!activeSubId ? (
+          <p className="text-sm text-lee-grey">Pick a folder above, then you can add pieces.</p>
+        ) : loading ? (
+          <p className="text-sm text-lee-grey">Loading pieces...</p>
+        ) : pieces.length === 0 ? (
+          <p className="text-sm text-lee-grey">No pieces yet. Tap Add a piece, then choose the video on the same form.</p>
+        ) : (
+          <ul className="space-y-3">
+            {pieces.map((piece) => {
+              const open = activePieceId === piece.id;
+              const count = videoCounts[piece.id] || 0;
+              return (
+                <li
+                  key={piece.id}
+                  className={`border rounded-sm ${open ? "border-lee-black" : "border-lee-light-grey"}`}
+                >
+                  <div className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
                     <button
                       type="button"
                       onClick={() => openPieceVideos(piece.id)}
                       className="flex-1 text-left min-w-0"
                     >
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <h3 className="text-sm font-bold uppercase tracking-wide text-lee-black truncate">
-                          {piece.name}
-                        </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-bold text-lee-black truncate">{piece.name}</h3>
                         {!piece.is_published && (
-                          <span className="text-[8px] uppercase tracking-widest font-bold bg-lee-light-grey text-lee-grey px-2 py-0.5">
+                          <span className="text-[10px] uppercase tracking-widest font-bold bg-lee-light-grey text-lee-grey px-2 py-0.5">
                             Hidden
                           </span>
                         )}
                       </div>
-                      <p className="text-[10px] uppercase tracking-widest text-lee-black/70 mb-1">
+                      <p className="text-sm text-lee-grey mt-1">
+                        {count === 0 ? "No video yet — tap to upload" : `${count} video${count === 1 ? "" : "s"}`}
+                        {" · "}
                         {piece.view_count} views · {piece.share_count} shares
                       </p>
-                      {piece.description && (
-                        <p className="text-xs text-lee-grey line-clamp-2">{piece.description}</p>
-                      )}
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => openPieceVideos(piece.id)}
+                        className="inline-flex items-center gap-2 bg-lee-black text-white px-3 h-10 text-[10px] font-bold uppercase tracking-widest rounded-sm"
+                      >
+                        <Upload size={12} /> {open ? "Close" : count === 0 ? "Upload video" : "Videos"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           setPieceForm({
                             id: piece.id,
                             name: piece.name,
                             slug: piece.slug,
                             description: piece.description || "",
                             is_published: piece.is_published,
-                          })
-                        }
-                        className="inline-flex items-center gap-2 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm hover:border-lee-black"
+                          });
+                          setActivePieceId("");
+                        }}
+                        className="inline-flex items-center gap-2 border border-lee-light-grey px-3 h-10 text-[10px] font-bold uppercase tracking-widest rounded-sm hover:border-lee-black"
                       >
                         <Pencil size={12} /> Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => deletePiece(piece)}
-                        className="inline-flex items-center gap-2 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest text-lee-red rounded-sm hover:border-lee-red"
+                        className="inline-flex items-center gap-2 border border-lee-light-grey px-3 h-10 text-[10px] font-bold uppercase tracking-widest text-lee-red rounded-sm hover:border-lee-red"
                       >
                         <Trash2 size={12} /> Delete
                       </button>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                  </div>
 
-          {activePiece && (
-            <div className="bg-lee-white border border-lee-light-grey rounded-sm p-5">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-lee-black mb-1">
-                Options · {activePiece.name}
-              </h2>
-              <p className="text-[10px] uppercase tracking-widest text-lee-black mb-5">
-                {activePiece.view_count} views · {activePiece.share_count} shares
-              </p>
+                  {open && (
+                    <div className="border-t border-lee-light-grey p-4 bg-lee-light-grey/30">
+                      <h4 className="text-sm font-bold text-lee-black mb-1">
+                        {videos.length === 0 ? "Video of this piece" : "Add another video"}
+                      </h4>
+                      <p className="text-sm text-lee-grey mb-4">
+                        {videos.length === 0
+                          ? "This is the clip people will watch for this piece."
+                          : "Only needed if this same piece has another color or size. Say what is different, like Blue or 42mm."}
+                      </p>
 
-              <div className="mb-3 flex flex-wrap gap-2">
-                {(
-                  [
-                    ["color", "Color only"],
-                    ["size", "Size only"],
-                    ["both", "Color + size"],
-                    ["custom", "Custom"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setVariantKind(value)}
-                    className={`px-3 h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm border transition-colors ${
-                      variantKind === value
-                        ? "bg-lee-black text-white border-lee-black"
-                        : "bg-lee-white text-lee-grey border-lee-light-grey hover:border-lee-black hover:text-lee-black"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3 mb-5">
-                {(variantKind === "color" || variantKind === "both") && (
-                  <input
-                    type="text"
-                    value={variantColor}
-                    onChange={(e) => setVariantColor(e.target.value)}
-                    placeholder="Color e.g. Blue"
-                    className="flex-1 bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
-                  />
-                )}
-                {(variantKind === "size" || variantKind === "both") && (
-                  <input
-                    type="text"
-                    value={variantSize}
-                    onChange={(e) => setVariantSize(e.target.value)}
-                    placeholder="Size e.g. 42mm"
-                    className="flex-1 bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
-                  />
-                )}
-                {variantKind === "custom" && (
-                  <input
-                    type="text"
-                    value={variantCustom}
-                    onChange={(e) => setVariantCustom(e.target.value)}
-                    placeholder="Any label e.g. Gold dial / Leather strap"
-                    className="flex-1 bg-transparent border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
-                  />
-                )}
-                <label className="inline-flex items-center justify-center gap-2 bg-lee-black text-white px-5 h-11 text-[9px] font-bold uppercase tracking-widest rounded-sm cursor-pointer hover:bg-lee-black/90 disabled:opacity-60 shrink-0">
-                  {uploading ? uploadLabel || "Uploading…" : "Add video"}
-                  <input
-                    type="file"
-                    accept="video/*"
-                    className="hidden"
-                    disabled={uploading || saving}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      e.target.value = "";
-                      onPickVideo(file);
-                    }}
-                  />
-                </label>
-              </div>
-
-              {videos.length === 0 ? (
-                <p className="text-xs text-lee-grey">No videos yet.</p>
-              ) : (
-                <ul className="space-y-4">
-                  {videos.map((video, index) => (
-                    <li
-                      key={video.id}
-                      className="border border-lee-light-grey rounded-sm p-3 flex flex-col md:flex-row gap-4"
-                    >
-                      <div className="relative w-full md:w-40 aspect-[3/4] bg-black overflow-hidden rounded-sm shrink-0">
-                        {mediaUrl(video.poster_key) ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={mediaUrl(video.poster_key)}
-                            alt={video.label}
-                            className="absolute inset-0 w-full h-full object-cover"
+                      <div className="flex flex-col sm:flex-row gap-2 mb-5">
+                        {videos.length > 0 && (
+                          <input
+                            type="text"
+                            value={videoName}
+                            onChange={(e) => setVideoName(e.target.value)}
+                            placeholder="What is different? e.g. Blue or 42mm"
+                            className="flex-1 bg-white border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
                           />
-                        ) : null}
-                        <video
-                          src={mediaUrl(video.video_key)}
-                          className="absolute inset-0 w-full h-full object-cover"
-                          muted
-                          playsInline
-                          controls
-                          preload="metadata"
-                        />
+                        )}
+                        <label
+                          className={`inline-flex items-center justify-center gap-2 bg-lee-black text-white px-5 h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm cursor-pointer hover:bg-lee-black/90 shrink-0 ${
+                            uploading || saving ? "opacity-60 pointer-events-none" : ""
+                          }`}
+                        >
+                          <Upload size={14} />
+                          {uploading ? uploadLabel || "Uploading…" : "Choose video"}
+                          <input
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            disabled={uploading || saving}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] || null;
+                              e.target.value = "";
+                              onPickVideo(file);
+                            }}
+                          />
+                        </label>
                       </div>
-                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold uppercase tracking-wide text-lee-black">
-                            {video.label || "Color"}
-                          </p>
-                          <p className="text-[10px] uppercase tracking-widest text-lee-black/70 mt-1">
-                            {video.view_count} views · {video.share_count} shares
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => renameVideo(video)}
-                            className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
-                          >
-                            <Pencil size={12} /> Label
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving || index === 0}
-                            onClick={() => moveVideo(video, -1)}
-                            className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
-                          >
-                            <ChevronUp size={12} /> Up
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving || index === videos.length - 1}
-                            onClick={() => moveVideo(video, 1)}
-                            className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
-                          >
-                            <ChevronDown size={12} /> Down
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => deleteVideo(video)}
-                            className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[9px] font-bold uppercase tracking-widest text-lee-red rounded-sm"
-                          >
-                            <Trash2 size={12} /> Delete
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
-      </div>
+
+                      {videos.length === 0 ? (
+                        <p className="text-sm text-lee-grey">No videos yet for this piece.</p>
+                      ) : (
+                        <ul className="space-y-3">
+                          {videos.map((video, index) => (
+                            <li
+                              key={video.id}
+                              className="bg-white border border-lee-light-grey rounded-sm p-3 flex flex-col md:flex-row gap-4"
+                            >
+                              <div className="relative w-full md:w-36 aspect-[3/4] bg-black overflow-hidden rounded-sm shrink-0">
+                                {mediaUrl(video.poster_key) ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={mediaUrl(video.poster_key)}
+                                    alt={video.label}
+                                    className="absolute inset-0 w-full h-full object-cover"
+                                  />
+                                ) : null}
+                                <video
+                                  src={mediaUrl(video.video_key)}
+                                  className="absolute inset-0 w-full h-full object-cover"
+                                  muted
+                                  playsInline
+                                  controls
+                                  preload="metadata"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
+                                <div>
+                                  <p className="text-sm font-bold text-lee-black">
+                                    {video.label && video.label !== "Video" ? video.label : "Main video"}
+                                  </p>
+                                  <p className="text-sm text-lee-grey mt-1">
+                                    {video.view_count} views · {video.share_count} shares
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => renameVideo(video)}
+                                    className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+                                  >
+                                    <Pencil size={12} /> Rename
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={saving || index === 0}
+                                    onClick={() => moveVideo(video, -1)}
+                                    className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+                                  >
+                                    <ChevronUp size={12} /> Up
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={saving || index === videos.length - 1}
+                                    onClick={() => moveVideo(video, 1)}
+                                    className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+                                  >
+                                    <ChevronDown size={12} /> Down
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => deleteVideo(video)}
+                                    className="inline-flex items-center gap-1 border border-lee-light-grey px-3 h-9 text-[10px] font-bold uppercase tracking-widest text-lee-red rounded-sm"
+                                  >
+                                    <Trash2 size={12} /> Delete
+                                  </button>
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

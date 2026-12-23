@@ -40,13 +40,13 @@ export async function POST(request: Request) {
   const code = typeof body?.code === "string" ? body.code.trim() : "";
 
   if (!isValidGalleryAccessCode(code)) {
-    return NextResponse.json({ error: "Enter the 6-digit code." }, { status: 400 });
+    return NextResponse.json({ error: "Enter the code." }, { status: 400 });
   }
 
   const settings = await getGalleryAccessHash();
   if (!settings?.access_code_hash) {
     return NextResponse.json(
-      { error: "The gallery code is not set up yet. Ask Lees Jewellers for a new code." },
+      { error: "The gallery is not ready yet." },
       { status: 503 }
     );
   }

@@ -65,7 +65,7 @@ export default function GalleryPieceGrid({
                     </p>
                     {piece.videoCount > 1 && (
                       <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-white/55">
-                        {piece.videoCount} options
+                        {piece.videoCount} videos
                       </p>
                     )}
                   </div>

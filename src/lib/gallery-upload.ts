@@ -53,11 +53,11 @@ export async function makeGalleryPoster(file: File) {
     canvas.width = Math.max(1, Math.round((video.videoWidth || MAX_SIDE) * scale));
     canvas.height = Math.max(1, Math.round((video.videoHeight || MAX_SIDE) * scale));
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Could not make a thumbnail.");
+    if (!context) throw new Error("Could not make a picture from this video.");
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     const blob = await canvasToBlob(canvas, "image/jpeg", 0.82);
-    if (!blob) throw new Error("Could not make a thumbnail.");
+    if (!blob) throw new Error("Could not make a picture from this video.");
     return new File([blob], "poster.jpg", { type: "image/jpeg" });
   } finally {
     URL.revokeObjectURL(url);
@@ -76,7 +76,7 @@ export async function compressGalleryVideo(
     throw new Error("Choose a video file.");
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("That video is too large. Use one under 120 MB, or compress it first.");
+    throw new Error("That video is too large. Use a smaller one.");
   }
   if (file.size <= SKIP_COMPRESS_UNDER) {
     return file;
@@ -168,7 +168,7 @@ async function putFile(url: string, file: Blob, contentType: string) {
   });
   if (!response.ok) {
     throw new Error(
-      "The video could not reach storage. In Cloudflare R2, allow PUT uploads from this website (CORS), then try again."
+      "The video could not upload. Try again."
     );
   }
 }
@@ -182,11 +182,11 @@ export async function uploadGalleryVideoVariant(
 ) {
   onProgress?.("Preparing…");
   const compressed = await compressGalleryVideo(file, onProgress);
-  onProgress?.("Making thumbnail…");
+  onProgress?.("Making picture…");
   const poster = await makeGalleryPoster(compressed);
 
   const headers = await authHeader();
-  onProgress?.("Getting upload slot…");
+  onProgress?.("Getting ready…");
   const prepare = await fetch("/api/gallery/prepare-upload", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
@@ -203,7 +203,7 @@ export async function uploadGalleryVideoVariant(
   onProgress?.("Uploading video…");
   try {
     await putFile(prepared.videoUploadUrl, compressed, compressed.type || "video/mp4");
-    onProgress?.("Uploading thumbnail…");
+    onProgress?.("Uploading picture…");
     await putFile(prepared.posterUploadUrl, poster, poster.type || "image/jpeg");
 
     onProgress?.("Saving…");

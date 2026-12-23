@@ -4,7 +4,7 @@ import GalleryGate from "../../components/GalleryGate";
 
 export const metadata: Metadata = {
   title: "Gallery",
-  description: "Private lookbook for Lees Jewellers.",
+  description: "Gallery from Lees Jewellers.",
   robots: {
     index: false,
     follow: false,

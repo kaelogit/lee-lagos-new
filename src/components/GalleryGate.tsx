@@ -40,10 +40,9 @@ export default function GalleryGate() {
         <p className="text-[10px] uppercase tracking-[0.35em] text-white/50 mb-4">
           Lees Jewellers
         </p>
-        <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase tracking-tight mb-3">
-          Private Gallery
+        <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase tracking-tight mb-10">
+          Gallery
         </h1>
-        <p className="text-sm text-white/60 mb-10">Enter your code</p>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <input
@@ -56,7 +55,7 @@ export default function GalleryGate() {
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             placeholder="••••••"
             className="w-full h-14 bg-white/5 border border-white/15 text-center text-2xl tracking-[0.5em] font-mono outline-none focus:border-white/50 rounded-sm"
-            aria-label="Gallery access code"
+            aria-label="Gallery code"
           />
           {error && <p className="text-sm text-red-300">{error}</p>}
           <button
@@ -64,7 +63,7 @@ export default function GalleryGate() {
             disabled={busy || code.length !== 6}
             className="w-full h-12 bg-white text-black text-[11px] font-bold uppercase tracking-[0.2em] rounded-sm disabled:opacity-40"
           >
-            {busy ? "Checking…" : "Enter gallery"}
+            {busy ? "Wait…" : "Enter"}
           </button>
         </form>
       </div>
