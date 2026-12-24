@@ -264,16 +264,19 @@ export type Database = {
         Row: {
           id: number
           access_code_hash: string | null
+          access_code: string | null
           updated_at: string
         }
         Insert: {
           id?: number
           access_code_hash?: string | null
+          access_code?: string | null
           updated_at?: string
         }
         Update: {
           id?: number
           access_code_hash?: string | null
+          access_code?: string | null
           updated_at?: string
         }
         Relationships: []

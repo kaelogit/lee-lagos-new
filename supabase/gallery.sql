@@ -2,12 +2,16 @@
 -- Content is not open to the public key. The website reads it with the service key
 -- only after the visitor enters the 6-digit access code.
 
--- One row: the shared gallery access code (stored as a hash, never plain text)
+-- One row: the shared gallery code. The hash is used to check visitors.
+-- The readable code is kept so Lee can always see it in admin.
 create table if not exists public.gallery_settings (
   id integer primary key default 1 check (id = 1),
   access_code_hash text,
+  access_code text,
   updated_at timestamptz not null default now()
 );
+
+alter table public.gallery_settings add column if not exists access_code text;
 
 insert into public.gallery_settings (id, access_code_hash)
 values (1, null)

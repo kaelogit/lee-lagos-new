@@ -51,7 +51,7 @@ export default function GalleryAdminPage() {
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
   const [hasAccessCode, setHasAccessCode] = useState(false);
   const [accessUpdatedAt, setAccessUpdatedAt] = useState<string | null>(null);
-  const [freshAccessCode, setFreshAccessCode] = useState("");
+  const [accessCode, setAccessCode] = useState("");
   const [accessBusy, setAccessBusy] = useState(false);
 
   async function galleryAdminHeaders() {
@@ -68,6 +68,7 @@ export default function GalleryAdminPage() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) return;
       setHasAccessCode(Boolean(payload.hasCode));
+      setAccessCode(typeof payload.code === "string" ? payload.code : "");
       setAccessUpdatedAt(payload.updatedAt || null);
     } catch {
       // leave defaults
@@ -90,10 +91,10 @@ export default function GalleryAdminPage() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Could not create the code.");
-      setFreshAccessCode(payload.code || "");
+      setAccessCode(payload.code || "");
       setHasAccessCode(true);
       setAccessUpdatedAt(payload.updatedAt || null);
-      setMessage("Code created. Copy it now.");
+      setMessage("Code saved. It stays visible here.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not create the code.");
     } finally {
@@ -102,9 +103,9 @@ export default function GalleryAdminPage() {
   }
 
   async function copyAccessCode() {
-    if (!freshAccessCode) return;
+    if (!accessCode) return;
     try {
-      await navigator.clipboard.writeText(freshAccessCode);
+      await navigator.clipboard.writeText(accessCode);
       setMessage("Code copied.");
     } catch {
       setMessage("Could not copy. Select the code and copy it yourself.");
@@ -619,11 +620,11 @@ export default function GalleryAdminPage() {
           </button>
         </div>
 
-        {freshAccessCode && (
+        {accessCode ? (
           <div className="mt-4 border border-lee-black/20 bg-lee-light-grey/50 rounded-sm p-4 flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="flex-1">
-              <p className="text-xs text-lee-grey mb-1">Copy this now. It will not show again.</p>
-              <p className="font-mono text-2xl tracking-[0.35em] text-lee-black">{freshAccessCode}</p>
+              <p className="text-xs text-lee-grey mb-1">This is the code you share.</p>
+              <p className="font-mono text-2xl tracking-[0.35em] text-lee-black">{accessCode}</p>
             </div>
             <button
               type="button"
@@ -633,7 +634,11 @@ export default function GalleryAdminPage() {
               Copy code
             </button>
           </div>
-        )}
+        ) : hasAccessCode ? (
+          <p className="mt-4 text-sm text-lee-grey">
+            Make a new code once so it can stay visible here.
+          </p>
+        ) : null}
       </section>
 
       <section className="mb-6 bg-white border border-lee-light-grey rounded-sm p-5">

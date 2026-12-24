@@ -17,19 +17,34 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "The gallery is not ready yet." }, { status: 500 });
   }
 
-  const { data, error } = await db
+  const withCode = await db
+    .from("gallery_settings")
+    .select("access_code_hash, access_code, updated_at")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (!withCode.error) {
+    return NextResponse.json({
+      hasCode: Boolean(withCode.data?.access_code_hash),
+      code: withCode.data?.access_code || null,
+      updatedAt: withCode.data?.updated_at || null,
+    });
+  }
+
+  const fallback = await db
     .from("gallery_settings")
     .select("access_code_hash, updated_at")
     .eq("id", 1)
     .maybeSingle();
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (fallback.error) {
+    return NextResponse.json({ error: fallback.error.message }, { status: 500 });
   }
 
   return NextResponse.json({
-    hasCode: Boolean(data?.access_code_hash),
-    updatedAt: data?.updated_at || null,
+    hasCode: Boolean(fallback.data?.access_code_hash),
+    code: null,
+    updatedAt: fallback.data?.updated_at || null,
   });
 }
 
@@ -51,18 +66,27 @@ export async function POST(request: Request) {
   const { error } = await db.from("gallery_settings").upsert({
     id: 1,
     access_code_hash: hash,
+    access_code: code,
     updated_at: updatedAt,
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const missingColumn = /access_code/i.test(error.message);
+    return NextResponse.json(
+      {
+        error: missingColumn
+          ? "Run the latest gallery SQL in Supabase, then try again."
+          : error.message,
+      },
+      { status: 500 }
+    );
   }
 
   // Clear this browser's old unlock cookie so a test visit needs the new code.
   const response = NextResponse.json({
     code,
     updatedAt,
-    note: "Copy this code now. It will not be shown again. Make a new code if you lose it.",
+    note: "This code stays visible in Gallery admin.",
   });
   response.cookies.set({
     name: GALLERY_UNLOCK_COOKIE,
