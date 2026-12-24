@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, ChevronUp, ChevronDown, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, ChevronUp, ChevronDown, Upload, Link2 } from "lucide-react";
 import { supabase } from "../../../lib/supabase";
 import {
   GALLERY_MAIN_CATEGORIES,
   GalleryPiece,
   GallerySubcategory,
   GalleryVideo,
+  galleryMainCategorySlug,
   slugifyGallery,
 } from "../../../lib/gallery-shared";
 import { deleteGalleryMediaKeys, uploadGalleryVideoVariant } from "../../../lib/gallery-upload";
@@ -49,6 +50,8 @@ export default function GalleryAdminPage() {
   const [pieceForm, setPieceForm] = useState<PieceForm | null>(null);
   const [videoName, setVideoName] = useState("");
   const [pendingVideoFile, setPendingVideoFile] = useState<File | null>(null);
+  const [folderToDelete, setFolderToDelete] = useState<GallerySubcategory | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [hasAccessCode, setHasAccessCode] = useState(false);
   const [accessUpdatedAt, setAccessUpdatedAt] = useState<string | null>(null);
   const [accessCode, setAccessCode] = useState("");
@@ -109,6 +112,17 @@ export default function GalleryAdminPage() {
       setMessage("Code copied.");
     } catch {
       setMessage("Could not copy. Select the code and copy it yourself.");
+    }
+  }
+
+  async function copyFolderLink(sub: GallerySubcategory) {
+    const path = `/gallery/${galleryMainCategorySlug(mainCategory)}/${sub.slug}`;
+    const url = `${window.location.origin}${path}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage(`Link copied for ${sub.name}. Customers still need the code.`);
+    } catch {
+      setMessage("Could not copy. Copy the link yourself.");
     }
   }
 
@@ -345,12 +359,12 @@ export default function GalleryAdminPage() {
     return keys;
   }
 
-  async function deleteSubcategory(sub: GallerySubcategory) {
-    const ok = window.confirm(
-      `Delete "${sub.name}" and every piece and video under it?\n\nThis cannot be undone.`
-    );
-    if (!ok) return;
+  function askDeleteFolder(sub: GallerySubcategory) {
+    setFolderToDelete(sub);
+    setDeleteConfirmText("");
+  }
 
+  async function deleteSubcategory(sub: GallerySubcategory) {
     setSaving(true);
     setMessage("");
     try {
@@ -367,6 +381,8 @@ export default function GalleryAdminPage() {
       if (error) throw new Error(error.message);
 
       setPieceForm(null);
+      setFolderToDelete(null);
+      setDeleteConfirmText("");
       await refresh(mainCategory);
       setMessage("Folder deleted.");
     } catch (error) {
@@ -731,6 +747,15 @@ export default function GalleryAdminPage() {
                   </button>
                   <button
                     type="button"
+                    aria-label={`Copy link for ${sub.name}`}
+                    title={`Copy link for ${sub.name}`}
+                    onClick={() => copyFolderLink(sub)}
+                    className={`p-2 ${selected ? "text-white/70 hover:text-white" : "text-lee-grey hover:text-lee-black"}`}
+                  >
+                    <Link2 size={14} />
+                  </button>
+                  <button
+                    type="button"
                     aria-label={`Rename ${sub.name}`}
                     onClick={() => {
                       setEditingSubId(sub.id);
@@ -743,7 +768,7 @@ export default function GalleryAdminPage() {
                   <button
                     type="button"
                     aria-label={`Delete ${sub.name}`}
-                    onClick={() => deleteSubcategory(sub)}
+                    onClick={() => askDeleteFolder(sub)}
                     className={`p-2 pr-3 ${selected ? "text-white/70 hover:text-white" : "text-lee-grey hover:text-lee-red"}`}
                   >
                     <Trash2 size={14} />
@@ -1030,7 +1055,6 @@ export default function GalleryAdminPage() {
                                 <video
                                   src={mediaUrl(video.video_key)}
                                   className="absolute inset-0 w-full h-full object-cover"
-                                  muted
                                   playsInline
                                   controls
                                   preload="metadata"
@@ -1092,6 +1116,65 @@ export default function GalleryAdminPage() {
           </ul>
         )}
       </section>
+
+      {folderToDelete && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4"
+          onClick={() => {
+            if (saving) return;
+            setFolderToDelete(null);
+            setDeleteConfirmText("");
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-sm p-5 border border-lee-light-grey"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-base font-bold text-lee-black">Delete this folder?</h2>
+            <p className="mt-3 text-sm text-lee-grey leading-relaxed">
+              You are about to delete <span className="text-lee-black font-bold">{folderToDelete.name}</span>.
+              Every piece and video inside it will be removed. This cannot be undone.
+            </p>
+            <p className="mt-3 text-sm text-lee-black">
+              Type <span className="font-bold">{folderToDelete.name}</span> to confirm.
+            </p>
+            <input
+              type="text"
+              autoFocus
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                if (saving || deleteConfirmText.trim() !== folderToDelete.name.trim()) return;
+                void deleteSubcategory(folderToDelete);
+              }}
+              className="mt-2 w-full border border-lee-light-grey h-11 px-3 text-sm outline-none focus:border-lee-black rounded-sm"
+              placeholder={folderToDelete.name}
+            />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setFolderToDelete(null);
+                  setDeleteConfirmText("");
+                }}
+                className="flex-1 border border-lee-light-grey h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving || deleteConfirmText.trim() !== folderToDelete.name.trim()}
+                onClick={() => deleteSubcategory(folderToDelete)}
+                className="flex-1 bg-lee-red text-white h-11 text-[10px] font-bold uppercase tracking-widest rounded-sm disabled:opacity-40"
+              >
+                {saving ? "Deleting…" : "Delete folder"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

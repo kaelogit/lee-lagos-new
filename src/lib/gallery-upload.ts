@@ -1,9 +1,7 @@
 import { supabase } from "./supabase";
 
 const MAX_SIDE = 1080;
-const TARGET_BITRATE = 2_500_000;
 const MAX_UPLOAD_BYTES = 120 * 1024 * 1024;
-const SKIP_COMPRESS_UNDER = 8 * 1024 * 1024;
 
 async function authHeader() {
   const { data } = await supabase.auth.getSession();
@@ -64,10 +62,7 @@ export async function makeGalleryPoster(file: File) {
   }
 }
 
-/**
- * Shrinks a phone video before upload when the browser can re-encode it.
- * If that fails, the original file is used (as long as it is under the size cap).
- */
+/** Keep the original upload so the video keeps its sound. */
 export async function compressGalleryVideo(
   file: File,
   onProgress?: (label: string) => void
@@ -78,86 +73,8 @@ export async function compressGalleryVideo(
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("That video is too large. Use a smaller one.");
   }
-  if (file.size <= SKIP_COMPRESS_UNDER) {
-    return file;
-  }
-
-  onProgress?.("Shrinking video…");
-
-  try {
-    const video = await loadVideo(file);
-    const sourceUrl = video.src;
-    const width = video.videoWidth || 1280;
-    const height = video.videoHeight || 720;
-    const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-    const outW = Math.max(2, Math.round((width * scale) / 2) * 2);
-    const outH = Math.max(2, Math.round((height * scale) / 2) * 2);
-
-    const canvas = document.createElement("canvas");
-    canvas.width = outW;
-    canvas.height = outH;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      URL.revokeObjectURL(sourceUrl);
-      return file;
-    }
-
-    const stream = canvas.captureStream(30);
-    const audioTracks = (video as HTMLVideoElement & { captureStream?: () => MediaStream })
-      .captureStream?.()
-      .getAudioTracks();
-    if (audioTracks?.[0]) stream.addTrack(audioTracks[0]);
-
-    const pickType = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find(
-      (type) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type)
-    );
-    if (!pickType) {
-      URL.revokeObjectURL(sourceUrl);
-      return file;
-    }
-
-    const chunks: BlobPart[] = [];
-    const recorder = new MediaRecorder(stream, {
-      mimeType: pickType,
-      videoBitsPerSecond: TARGET_BITRATE,
-    });
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    };
-
-    const recorded = new Promise<File>((resolve, reject) => {
-      recorder.onerror = () => reject(new Error("Video shrink failed."));
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: pickType.split(";")[0] });
-        resolve(new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".webm", { type: blob.type }));
-      };
-    });
-
-    recorder.start(250);
-    video.currentTime = 0;
-    await video.play();
-
-    const draw = () => {
-      if (video.paused || video.ended) return;
-      context.drawImage(video, 0, 0, outW, outH);
-      requestAnimationFrame(draw);
-    };
-    draw();
-
-    await new Promise<void>((resolve) => {
-      video.onended = () => resolve();
-    });
-    recorder.stop();
-    stream.getTracks().forEach((track) => track.stop());
-    URL.revokeObjectURL(sourceUrl);
-
-    const smaller = await recorded;
-    if (smaller.size >= file.size) return file;
-    return smaller;
-  } catch {
-    onProgress?.("Could not shrink this video; uploading the original…");
-    return file;
-  }
+  onProgress?.("Preparing…");
+  return file;
 }
 
 async function putFile(url: string, file: Blob, contentType: string) {

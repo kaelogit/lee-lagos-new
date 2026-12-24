@@ -131,6 +131,7 @@ export default function GalleryPieceStudio({ piece }: { piece: GalleryStudioPiec
                   poster={current?.posterUrl || undefined}
                   controls
                   playsInline
+                  muted={false}
                   controlsList="nodownload noplaybackrate"
                   disablePictureInPicture
                   className="h-full w-full object-contain bg-black"
